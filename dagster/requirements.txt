@@ -1,0 +1,6 @@
+dagster
+dagster-webserver
+dagster-dg-cli
+sqlalchemy
+pymysql
+pandas

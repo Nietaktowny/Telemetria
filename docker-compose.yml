@@ -1,0 +1,119 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: telemetria_mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_APP_USER}
+      MYSQL_PASSWORD: ${MYSQL_APP_PASSWORD}
+    ports:
+      - "3307:3306"
+    command: >
+      mysqld
+      --mysql-native-password=ON
+      --character-set-server=utf8mb4
+      --collation-server=utf8mb4_unicode_ci
+      --local-infile=1
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u${MYSQL_APP_USER} -p${MYSQL_APP_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+
+  hal:
+    build:
+      context: ./hal
+    container_name: telemetria_hal
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: mysql+pymysql://${MYSQL_APP_USER}:${MYSQL_APP_PASSWORD}@mysql:3306/${MYSQL_DATABASE}
+    volumes:
+      - ./hal:/app
+    depends_on:
+      mysql:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+
+  dagster_dev:
+    build:
+      context: .
+      dockerfile: dagster/Dockerfile_dev
+    container_name: telemetria_dagster_dev
+    env_file:
+      - .env
+    environment:
+      DAGSTER_CURRENT_IMAGE: telemetria_dagster_dev:latest
+      DAGSTER_HOME: /opt/dagster/dagster_home
+      PYTHONPATH: /opt/dagster/app
+    volumes:
+      - ./dagster/app:/opt/dagster/app
+      - ./dagster_home:/opt/dagster/dagster_home
+      - ./data:/opt/dagster/app/data
+      - ./dagster/workspace.yaml:/opt/dagster/app/workspace.yaml
+    depends_on:
+      mysql:
+        condition: service_healthy
+    working_dir: /opt/dagster/app
+    command: >
+      dagster code-server start
+      -h 0.0.0.0
+      -p 4000
+      -f definitions.py
+    ports:
+      - "4000:4000"
+
+  dagster_webserver:
+    build:
+      context: .
+      dockerfile: dagster/Dockerfile_dev
+    container_name: telemetria_dagster_webserver
+    env_file:
+      - .env
+    environment:
+      DAGSTER_HOME: /opt/dagster/dagster_home
+      PYTHONPATH: /opt/dagster/app
+    volumes:
+      - ./dagster/app:/opt/dagster/app
+      - ./dagster_home:/opt/dagster/dagster_home
+      - ./data:/opt/dagster/app/data
+      - ./dagster/workspace.yaml:/opt/dagster/app/workspace.yaml
+    depends_on:
+      dagster_dev:
+        condition: service_started
+    working_dir: /opt/dagster/app
+    command: >
+      dagster-webserver
+      -h 0.0.0.0
+      -p 3000
+      -w /opt/dagster/app/workspace.yaml
+    ports:
+      - "8888:3000"
+
+  dagster_daemon:
+    build:
+      context: .
+      dockerfile: dagster/Dockerfile_dev
+    container_name: telemetria_dagster_daemon
+    env_file:
+      - .env
+    environment:
+      DAGSTER_HOME: /opt/dagster/dagster_home
+      PYTHONPATH: /opt/dagster/app
+    volumes:
+      - ./dagster/app:/opt/dagster/app
+      - ./dagster_home:/opt/dagster/dagster_home
+      - ./data:/opt/dagster/app/data
+      - ./dagster/workspace.yaml:/opt/dagster/app/workspace.yaml
+    depends_on:
+      dagster_dev:
+        condition: service_started
+    working_dir: /opt/dagster/app
+    command: dagster-daemon run
+
+volumes:
+  mysql_data:
