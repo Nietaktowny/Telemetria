@@ -129,3 +129,4 @@ dagster_home
 
 # db
 *.db
+dagster_home/history/runs.db
