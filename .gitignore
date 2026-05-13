@@ -126,3 +126,6 @@ dmypy.json
 
 # dagster
 dagster_home
+
+# db
+*.db
