@@ -1,5 +1,6 @@
 from datetime import datetime
 from pydantic import BaseModel, Field
+from ipaddress import IPv4Address
 from pydantic_extra_types.mac_address import MacAddress
 from typing import Any
 from enum import StrEnum
@@ -21,3 +22,14 @@ class SensorValue(BaseModel):
 
 class DeviceMacAddress(MacAddress):
     pass
+
+class DeviceHealth(BaseModel):
+    mac: DeviceMacAddress = Field(..., description="MAC address of the device")
+    ipv4: IPv4Address = Field(..., description="IPv4 address of the device in local network")
+    ssid: str = Field(..., description="SSID of the Wi-Fi network the device is connected to")
+    rssi: int = Field(..., description="Received Signal Strength Indicator (RSSI) of the device's Wi-Fi connection")
+    firmware_version: str = Field(..., description="Firmware version of the device")
+    model: str = Field(..., description="Model of the device")
+    manufacturer: str = Field(..., description="Manufacturer of the device")
+    last_restart_reason: str = Field(..., description="Reason for the device's last restart")
+    additional_hardware: list[str] = Field(..., description="List of additional hardware components connected to the device")

@@ -121,6 +121,8 @@ class Database:
                 try:
                     if item["type"] == "telemetry":
                         inserted += self._execute_telemetry_insert(item)
+                    elif item["type"] == "health":
+                        inserted += self._execute_telemetry_insert(item)
                     elif item["type"] == "row":
                         inserted += self._execute_row_insert(item)
                 except Exception as e:

@@ -5,7 +5,7 @@ from datetime import datetime
 import os
 
 
-from .schemas import DeviceMacAddress, SensorValue
+from .schemas import DeviceMacAddress, SensorValue, DeviceHealth
 from .db import Database
 
 logger = structlog.get_logger(router="telemetry")
@@ -23,10 +23,21 @@ class TelemetryRouter:
             endpoint=self.ingest,
             methods=["POST"],
             response_model=bool,
+        ),
+        self.router.add_api_route(
+            path="/health",
+            endpoint=self.health,
+            methods=["POST"],
+            response_model=bool,
         )
         
     def ingest(self, mac: DeviceMacAddress, data: Annotated[list[SensorValue], Body()]) -> bool:
         logger.debug("Ingesting telemetry data", mac=mac, data=data, src_ingest_timestamp=datetime.now())
         for sensor_value in data:
             self._db.queue_telemetry(mac, sensor_value.model_dump_json(), datetime.now(), api_endpoint="sensor", api_version="v1")
+        return True
+    
+    def health(self, mac: DeviceMacAddress, health: Annotated[DeviceHealth, Body()]) -> bool:
+        logger.debug("Ingesting health info", mac=mac, health=health, src_ingest_timestamp=datetime.now())
+        self._db.queue_telemetry(mac, health.model_dump_json(), datetime.now(), api_endpoint="health", api_version="v1")
         return True
