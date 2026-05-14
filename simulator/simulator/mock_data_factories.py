@@ -1,7 +1,7 @@
 import random
 from abc import ABC, abstractmethod
 from typing import Any
-from ..hal.app.schemas import DeviceMacAddress, DeviceHealth, SensorValue
+from simulator.hal_schemas import DeviceHealth, SensorValue
 
 class DeviceMockDataFactory:
     @staticmethod
@@ -39,8 +39,8 @@ class DeviceMockDataFactory:
     
     @staticmethod
     def generate_additional_hardware() -> list[str]:
-        hardware_options = ["DHT22", "BMP280", "MQ-2", "PIR Sensor", "OLED Display"]
-        return random.sample(hardware_options, k=random.randint(0, len(hardware_options)))
+        hardware_options = ["BME280", "BME680"]
+        return [random.choice(hardware_options)]
 
 class HardwareMockDataFactory(ABC):
     
@@ -91,10 +91,5 @@ class BME680MockDataFactory(EnvironmentMockDataFactory):
         return "bme680"
 
     @staticmethod
-    def generate_gas_resistance(self) -> float:
+    def generate_gas_resistance() -> float:
         return round(random.uniform(100.0, 10000.0), 2)
-
-    def generate(self) -> list[SensorValue]:
-        data = super().generate()
-        data.append(SensorValue(sensor=self.hardware_id, value_type="gas_resistance", value=self.generate_gas_resistance()))
-        return data

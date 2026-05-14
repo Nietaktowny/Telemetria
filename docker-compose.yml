@@ -38,6 +38,24 @@ services:
         condition: service_healthy
     ports:
       - "8000:8000"
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import urllib.request; urllib.request.urlopen(\"http://127.0.0.1:8000/docs\")'"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  simulator:
+    build:
+      context: ./simulator
+      dockerfile: Dockerfile
+    container_name: telemetria_simulator
+    env_file:
+      - .env
+    volumes:
+      - ./simulator:/app
+    depends_on:
+      hal:
+        condition: service_healthy
 
   dagster_dev:
     build:

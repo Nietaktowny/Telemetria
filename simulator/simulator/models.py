@@ -3,7 +3,7 @@ from ipaddress import IPv4Address
 from pydantic_extra_types.mac_address import MacAddress
 from typing import Any
 
-from .mock_data_factories import DeviceMockDataFactory
+from simulator.mock_data_factories import DeviceMockDataFactory
 
 
 class ESP32(BaseModel):
