@@ -28,7 +28,7 @@ class DeviceMacAddress(MacAddress):
 
 class DeviceHealth(BaseModel):
     mac: DeviceMacAddress = Field(..., description="MAC address of the device")
-    ipv4: IPv4Address = Field(..., description="IPv4 address of the device in local network")
+    ipv4: str = Field(..., description="IPv4 address of the device in local network")
     ssid: str = Field(..., description="SSID of the Wi-Fi network the device is connected to")
     rssi: int = Field(..., description="Received Signal Strength Indicator (RSSI) of the device's Wi-Fi connection")
     firmware_version: str = Field(..., description="Firmware version of the device")
