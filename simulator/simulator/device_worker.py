@@ -15,7 +15,7 @@ logger = structlog.get_logger()
 class DeviceWorker:
     def __init__(self, device: ESP32, hal_url: str = "http://127.0.0.1:8000", delay: float = 60.0, health_info_counter: int = 10) -> None:
         self.device = device
-        self.httpx_client = httpx.AsyncClient(base_url=hal_url, timeout=httpx.Timeout(5.0))
+        self.httpx_client = httpx.AsyncClient(base_url=hal_url, timeout=httpx.Timeout(10.0))
         self.delay = delay
         self.health_info_counter = health_info_counter
 
@@ -52,11 +52,11 @@ class DeviceWorker:
             last_restart_reason=mdf.DeviceMockDataFactory.generate_last_restart_reason(),
             additional_hardware=self.device.additional_hardware,
         )
-        logger.debug("Sending health info", health_info=health_info, device=str(self.device.mac))
+        logger.debug("Sending health info", health_info=health_info.model_dump(), device=str(self.device.mac))
         await self.httpx_client.post("/api/v1/health", json=health_info.model_dump(), params={"mac": str(self.device.mac)})
         
     async def run(self) -> None:
-        health_counter = self.health_info_counter
+        health_counter = 0
         while True:
             await self.send_telemetry()
             if health_counter == 0:
