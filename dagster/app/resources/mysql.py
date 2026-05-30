@@ -7,11 +7,11 @@ from sqlalchemy.engine import URL
 def mysql_engine(_):
 
     url = URL.create(
-        "mysql+mysqlconnector",
+        "mysql+pymysql",
         username=os.getenv("MYSQL_APP_USER"),
         password=os.getenv("MYSQL_APP_PASSWORD"),
         host=os.getenv("MYSQL_HOST"),
         port=int(os.getenv("MYSQL_PORT")),
         database=os.getenv("MYSQL_DATABASE"),
     )
-    return create_engine(url, pool_pre_ping=True, connect_args={"allow_local_infile": True})
+    return create_engine(url, pool_pre_ping=True)

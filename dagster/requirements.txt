@@ -4,3 +4,4 @@ dagster-dg-cli
 sqlalchemy
 pymysql
 pandas
+mysql-connector-python
