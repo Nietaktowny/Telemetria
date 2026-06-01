@@ -1,10 +1,9 @@
 import dagster as dg
-from sqlalchemy import text
 
-@dg.asset(
-    required_resource_keys={"mysql_engine"}
-)
-def bronze_telemetry_landing(context: dg.AssetExecutionContext) -> None:
+from resources import MySQLResource
+
+@dg.asset
+def bronze_telemetry_landing(context: dg.AssetExecutionContext, mysql: MySQLResource) -> None:
     sql = """
     -- telemetria.bronze_telemetry_landing definition
     CREATE TABLE IF NOT EXISTS `bronze_telemetry_landing` (
@@ -21,6 +20,6 @@ def bronze_telemetry_landing(context: dg.AssetExecutionContext) -> None:
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     """
     
-    with context.resources.mysql_engine.connect() as conn:
-        result = conn.execute(text(sql))
+    with mysql.connect() as con:
+        mysql.execute(con, sql)
     return None

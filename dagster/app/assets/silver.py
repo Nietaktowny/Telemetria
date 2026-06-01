@@ -1,11 +1,17 @@
+from typing import Any
+
 import dagster as dg
 from sqlalchemy import text
 
+from resources import MySQLResource
+from partitions import daily_including_today
+
 @dg.asset(
-    required_resource_keys={"mysql_engine"},
-    deps=["bronze_telemetry_landing"]
+    deps=["bronze_telemetry_landing"],
+    io_manager_key="json_io",
+    partitions_def=daily_including_today
 )
-def silver_devices_dim(context: dg.AssetExecutionContext):
+def silver_devices_dim(context: dg.AssetExecutionContext, mysql: MySQLResource) -> dict[str, Any]:
     sql = """
         INSERT IGNORE INTO silver_devices_dim 
         (
@@ -20,42 +26,138 @@ def silver_devices_dim(context: dg.AssetExecutionContext):
         where btl.api_endpoint = 'health';
     """
     
-    with context.resources.mysql_engine.connect() as conn:
-        result = conn.execute(text(sql))
-    return None
+    with mysql.connect() as con:
+        result = mysql.execute(con=con, sql=sql)
+        context.log.info(f"Updated {result.rowcount} rows")
+    return {"updated_rows": result.rowcount}
 
 
-@dg.asset(
-    required_resource_keys={"mysql_engine"},
-)
-def silver_telemetry_dim(context: dg.AssetExecutionContext):
-    sql = """
-    -- telemetria.silver_telemetry_dim definition
-    CREATE TABLE IF NOT EXISTS `silver_telemetry_dim` (
-    `id` smallint unsigned NOT NULL AUTO_INCREMENT,
-    `canonical_name` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
-    `display_name` varchar(32) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-    `description` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-    `value_type` varchar(16) CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci DEFAULT 'text',
-    `units` varchar(16) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
-    `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `last_update` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    `api_endpoint` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
-    `is_active` tinyint(1) NOT NULL DEFAULT '1',
-    PRIMARY KEY (`id`),
-    UNIQUE KEY `silver_telemetry_dim_unique` (`canonical_name`)
+@dg.asset
+def silver_telemetry_dim(mysql: MySQLResource):
+    TELEMETRY_DIMENSIONS = [
+        {
+            "canonical_name": "temperature",
+            "display_name": "Temperature",
+            "description": "Temperature in Celsius degrees",
+            "value_type": "numeric",
+            "units": "C",
+            "api_endpoint": "sensor",
+        },
+        {
+            "canonical_name": "humidity",
+            "display_name": "Humidity",
+            "description": "Air humidity in %",
+            "value_type": "numeric",
+            "units": "%",
+            "api_endpoint": "sensor",
+        },
+        {
+            "canonical_name": "pressure",
+            "display_name": "Pressure",
+            "description": "Pressure in hekto Pascal",
+            "value_type": "numeric",
+            "units": "hPa",
+            "api_endpoint": "sensor",
+        },
+        {
+            "canonical_name": "ipv4",
+            "display_name": "IPv4 Address",
+            "description": "Local IPv4 address of the device",
+            "value_type": "text",
+            "units": None,
+            "api_endpoint": "health",
+        },
+        {
+            "canonical_name": "rssi",
+            "display_name": "RSSI",
+            "description": "WiFi signal strength",
+            "value_type": "numeric",
+            "units": "dBm",
+            "api_endpoint": "health",
+        },
+        {
+            "canonical_name": "ssid",
+            "display_name": "SSID",
+            "description": "Connected WiFi name",
+            "value_type": "text",
+            "units": None,
+            "api_endpoint": "health",
+        },
+        {
+            "canonical_name": "last_restart_reason",
+            "display_name": "Last restart reason",
+            "description": "The reason device restarted last time",
+            "value_type": "text",
+            "units": None,
+            "api_endpoint": "health",
+        },
+        {
+            "canonical_name": "firmware_version",
+            "display_name": "Firmware version",
+            "description": "Current version of firmware running",
+            "value_type": "text",
+            "units": None,
+            "api_endpoint": "health",
+        },
+    ]
+
+    create_sql = """
+    CREATE TABLE IF NOT EXISTS silver_telemetry_dim (
+        id smallint unsigned NOT NULL AUTO_INCREMENT,
+        canonical_name varchar(32) NOT NULL,
+        display_name varchar(32) DEFAULT NULL,
+        description varchar(100) DEFAULT NULL,
+        value_type varchar(16) DEFAULT 'text',
+        units varchar(16) DEFAULT NULL,
+        created_at timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        last_update timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
+        api_endpoint varchar(32) NOT NULL,
+        is_active tinyint(1) NOT NULL DEFAULT 1,
+        PRIMARY KEY (id),
+        UNIQUE KEY silver_telemetry_dim_unique (canonical_name)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
     """
-    
-    with context.resources.mysql_engine.connect() as conn:
-        result = conn.execute(text(sql))
-    return None
+
+    insert_sql = """
+    INSERT INTO silver_telemetry_dim (
+        canonical_name,
+        display_name,
+        description,
+        value_type,
+        units,
+        api_endpoint
+    )
+    VALUES (
+        :canonical_name,
+        :display_name,
+        :description,
+        :value_type,
+        :units,
+        :api_endpoint
+    )
+    ON DUPLICATE KEY UPDATE
+        display_name = VALUES(display_name),
+        description = VALUES(description),
+        value_type = VALUES(value_type),
+        units = VALUES(units),
+        api_endpoint = VALUES(api_endpoint),
+        last_update = CURRENT_TIMESTAMP;
+    """
+
+    with mysql.connect() as conn:
+        conn.execute(text(create_sql))
+
+        for metric in TELEMETRY_DIMENSIONS:
+            conn.execute(text(insert_sql), metric)
+
+        conn.commit()
 
 @dg.asset(
-    required_resource_keys={"mysql_engine"},
-    deps=["bronze_telemetry_landing"]
+    deps=["bronze_telemetry_landing"],
+    io_manager_key="json_io",
+    partitions_def=daily_including_today
 )
-def silver_telemetry_fact(context: dg.AssetExecutionContext):
+def silver_telemetry_fact(context: dg.AssetExecutionContext, mysql: MySQLResource) -> dict[str, Any]:
     insert_health = """
         insert ignore into silver_telemetry_fact (
             device_id,
@@ -193,8 +295,10 @@ def silver_telemetry_fact(context: dg.AssetExecutionContext):
         inner join silver_devices_dim d
         on base.mac = d.mac;    
     """
-    
-    with context.resources.mysql_engine.connect() as conn:
-        for sql in [insert_sensors_values, insert_health]:
-            result = conn.execute(text(sql))
-    return None
+    rowcount = 0
+    with mysql.connect() as con:
+        for key, sql in {"health":insert_health, "sensors": insert_sensors_values}.items():
+            result = mysql.execute(con=con, sql=sql)
+            context.log.info(f"Updated {result.rowcount} rows for values of type '{key}'")
+            rowcount += result.rowcount
+    return {f"updated_rows": rowcount}
