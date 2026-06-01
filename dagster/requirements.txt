@@ -5,3 +5,4 @@ sqlalchemy
 pymysql
 pandas
 mysql-connector-python
+tenacity
