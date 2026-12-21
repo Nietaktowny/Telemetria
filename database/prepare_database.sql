@@ -1,4 +1,3 @@
-CREATE DATABASE `telemetria`;
 USE `telemetria`;
 
 -- telemetria.bronze_telemetry_landing definition

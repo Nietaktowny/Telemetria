@@ -17,6 +17,7 @@ services:
       --local-infile=1
     volumes:
       - mysql_data:/var/lib/mysql
+      - ./database/prepare_database.sql:/docker-entrypoint-initdb.d/01_schema.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -u${MYSQL_APP_USER} -p${MYSQL_APP_PASSWORD} --silent"]
       interval: 10s
