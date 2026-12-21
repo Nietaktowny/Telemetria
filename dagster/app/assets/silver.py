@@ -13,19 +13,19 @@ from partitions import daily_including_today
 )
 def silver_devices_dim(context: dg.AssetExecutionContext, mysql: MySQLResource) -> dict[str, Any]:
     sql = """
-        INSERT IGNORE INTO silver_devices_dim 
+        INSERT IGNORE INTO silver_devices_dim
         (
             mac,
             manufacturer,
             model
-        ) SELECT 
+        ) SELECT
             UNHEX(REPLACE(btl.device_mac, ':', '')),
             btl.`data`->>'$.manufacturer' as manufacturer,
             btl.`data`->>'$.model' as model
-        from bronze_telemetry_landing btl 
+        from bronze_telemetry_landing btl
         where btl.api_endpoint = 'health';
     """
-    
+
     with mysql.connect() as con:
         result = mysql.execute(con=con, sql=sql)
         context.log.info(f"Updated {result.rowcount} rows")
@@ -153,7 +153,7 @@ def silver_telemetry_dim(mysql: MySQLResource):
         conn.commit()
 
 @dg.asset(
-    deps=["bronze_telemetry_landing"],
+    deps=["bronze_telemetry_landing", "silver_telemetry_dim", "silver_devices_dim"],
     io_manager_key="json_io",
     partitions_def=daily_including_today
 )
@@ -263,7 +263,7 @@ def silver_telemetry_fact(context: dg.AssetExecutionContext, mysql: MySQLResourc
         inner join silver_devices_dim d
         on all_data.mac = d.mac;
     """
-    
+
     insert_sensors_values = """
         insert ignore into silver_telemetry_fact (
             device_id,
@@ -293,7 +293,7 @@ def silver_telemetry_fact(context: dg.AssetExecutionContext, mysql: MySQLResourc
         on base.`value_type` = m.canonical_name
         and base.api_endpoint = m.api_endpoint
         inner join silver_devices_dim d
-        on base.mac = d.mac;    
+        on base.mac = d.mac;
     """
     rowcount = 0
     with mysql.connect() as con:
