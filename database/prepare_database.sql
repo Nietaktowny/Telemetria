@@ -26,7 +26,8 @@ CREATE TABLE `silver_devices_dim` (
   `is_active` tinyint(1) NOT NULL DEFAULT '1',
   `last_update` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
   `created_at` timestamp NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (`id`)
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `mac` (`mac`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- telemetria.silver_telemetry_dim definition
@@ -59,4 +60,3 @@ CREATE TABLE `silver_telemetry_fact` (
   UNIQUE KEY `silver_telemetry_fact_unique` (`device_id`,`metric_id`,`src_timestamp`),
   KEY `silver_telemetry_fact_silver_telemetry_dim_FK` (`metric_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
