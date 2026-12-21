@@ -26,7 +26,7 @@ def silver_devices_dim(context: dg.AssetExecutionContext, mysql: MySQLResource) 
         where btl.api_endpoint = 'health';
     """
 
-    with mysql.connect() as con:
+    with mysql.begin() as con:
         result = mysql.execute(con=con, sql=sql)
         context.log.info(f"Updated {result.rowcount} rows")
     return {"updated_rows": result.rowcount}
@@ -144,7 +144,7 @@ def silver_telemetry_dim(mysql: MySQLResource):
         last_update = CURRENT_TIMESTAMP;
     """
 
-    with mysql.connect() as conn:
+    with mysql.begin() as conn:
         conn.execute(text(create_sql))
 
         for metric in TELEMETRY_DIMENSIONS:
@@ -296,7 +296,7 @@ def silver_telemetry_fact(context: dg.AssetExecutionContext, mysql: MySQLResourc
         on base.mac = d.mac;
     """
     rowcount = 0
-    with mysql.connect() as con:
+    with mysql.begin() as con:
         for key, sql in {"health":insert_health, "sensors": insert_sensors_values}.items():
             result = mysql.execute(con=con, sql=sql)
             context.log.info(f"Updated {result.rowcount} rows for values of type '{key}'")
