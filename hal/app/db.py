@@ -1,14 +1,15 @@
-import datetime
 import json
 import os
-import structlog
 import threading
 import time
+from datetime import datetime
 from queue import Queue
-from sqlalchemy import create_engine, text
-from sqlalchemy.engine import Connection, URL
-from sqlalchemy.exc import PendingRollbackError
 from typing import Any
+
+import structlog
+from sqlalchemy import create_engine, text
+from sqlalchemy.engine import URL, Connection
+from sqlalchemy.exc import PendingRollbackError
 
 logger = structlog.get_logger(module="database")
 
@@ -31,18 +32,18 @@ class Database:
             pool_timeout=30,
         )
         self.connection: Connection | None = None
-        
+
         # Batch queue configuration
         self.batch_queue: Queue = Queue()
         self.batch_size = int(os.getenv("DB_BATCH_SIZE", "100"))
         self.flush_interval = float(os.getenv("DB_FLUSH_INTERVAL", "5.0"))  # seconds
         self.is_running = True
         self.flush_lock = threading.Lock()
-        
+
         # Start background flush thread
         self.flush_thread = threading.Thread(target=self._flush_loop, daemon=True)
         self.flush_thread.start()
-    
+
     def connect(self) -> Connection:
         try:
             if self.connection is None or self.connection.closed:
@@ -55,7 +56,7 @@ class Database:
 
     def get_connection(self) -> Connection:
         return self.connect()
-    
+
     def close(self) -> None:
         if self.connection is not None:
             self.connection.close()
@@ -68,17 +69,17 @@ class Database:
             self.flush_thread.join(timeout=5)
         self.close()
         self.engine.dispose()
-        
+
     def __enter__(self):
         self.connect()
         return self.connection
-    
+
     def __exit__(self, exc_type, exc_value, traceback):
         self.dispose()
-        
+
     def __str__(self) -> str:
         return f"Database(url={self.engine.url})"
-    
+
     def __repr__(self) -> str:
         return self.__str__()
 
@@ -90,8 +91,8 @@ class Database:
         try:
             if self.connection is not None:
                 self.connection.rollback()
-        except Exception:
-            pass
+        except Exception as e:
+            logger.debug("PendingRollbackError in _handle_rollback_error", exc_info=e)
         self.close()
         return self.get_connection()
 
@@ -112,22 +113,20 @@ class Database:
                     items.append(self.batch_queue.get_nowait())
                 except:
                     break
-            
+
             if not items:
                 return 0
-            
+
             inserted = 0
             for item in items:
                 try:
-                    if item["type"] == "telemetry":
-                        inserted += self._execute_telemetry_insert(item)
-                    elif item["type"] == "health":
+                    if item["type"] == "telemetry" or item["type"] == "health":
                         inserted += self._execute_telemetry_insert(item)
                     elif item["type"] == "row":
                         inserted += self._execute_row_insert(item)
                 except Exception as e:
                     logger.error(f"Error flushing batch item: {e}")
-            
+
             logger.debug(f"Flushed {inserted} records from batch queue")
             return inserted
 
@@ -135,7 +134,7 @@ class Database:
         """Execute a single telemetry insert."""
         try:
             connection = self.get_connection()
-            
+
             result = connection.execute(
                 text(
                     "INSERT INTO bronze_telemetry_landing (device_mac, src_ingest_timestamp, data, api_endpoint, api_version) "
@@ -152,9 +151,9 @@ class Database:
             connection.commit()
             return result.rowcount
         except PendingRollbackError:
-            logger.warning(f"PendingRollbackError in telemetry insert, retrying...")
+            logger.warning("PendingRollbackError in telemetry insert, retrying...")
             connection = self._handle_rollback_error()
-            
+
             result = connection.execute(
                 text(
                     "INSERT INTO bronze_telemetry_landing (device_mac, src_ingest_timestamp, data, api_endpoint, api_version) "
@@ -175,12 +174,12 @@ class Database:
         """Execute a single row insert."""
         try:
             connection = self.get_connection()
-            
+
             data = item["data"]
             named_params = {key: value for key, value in data.items()}
             columns = ", ".join(data.keys())
-            placeholders = ", ".join([f":{key}" for key in data.keys()])
-            
+            placeholders = ", ".join([f":{key}" for key in data])
+
             result = connection.execute(
                 text(f"INSERT INTO {item['table']} ({columns}) VALUES ({placeholders})"),
                 named_params,
@@ -188,14 +187,14 @@ class Database:
             connection.commit()
             return result.rowcount
         except PendingRollbackError:
-            logger.warning(f"PendingRollbackError in row insert, retrying...")
+            logger.warning("PendingRollbackError in row insert, retrying...")
             connection = self._handle_rollback_error()
-            
+
             data = item["data"]
             named_params = {key: value for key, value in data.items()}
             columns = ", ".join(data.keys())
-            placeholders = ", ".join([f":{key}" for key in data.keys()])
-            
+            placeholders = ", ".join([f":{key}" for key in data])
+
             result = connection.execute(
                 text(f"INSERT INTO {item['table']} ({columns}) VALUES ({placeholders})"),
                 named_params,
@@ -207,7 +206,7 @@ class Database:
         """Queue telemetry data for batch insertion."""
         if isinstance(data, dict):
             data = json.dumps(data)
-        
+
         self.batch_queue.put({
             "type": "telemetry",
             "mac": mac,
@@ -216,7 +215,7 @@ class Database:
             "api_endpoint": api_endpoint,
             "api_version": api_version,
         })
-        
+
         # Flush if batch size reached
         if self.batch_queue.qsize() >= self.batch_size:
             self.flush_batch()
@@ -228,7 +227,7 @@ class Database:
             "table": table,
             "data": data,
         })
-        
+
         # Flush if batch size reached
         if self.batch_queue.qsize() >= self.batch_size:
             self.flush_batch()
@@ -237,10 +236,10 @@ class Database:
         """Direct insert (blocking). Use queue_telemetry() for async batch inserts."""
         try:
             connection = self.get_connection()
-            
+
             if isinstance(data, dict):
                 data = json.dumps(data)
-            
+
             result = connection.execute(
                 text(
                     "INSERT INTO bronze_telemetry_landing (device_mac, src_ingest_timestamp, data, api_endpoint, api_version) "
@@ -257,9 +256,9 @@ class Database:
             connection.commit()
             return result.rowcount
         except PendingRollbackError:
-            logger.warning(f"PendingRollbackError in insert_telemetry, retrying...")
+            logger.warning("PendingRollbackError in insert_telemetry, retrying...")
             connection = self._handle_rollback_error()
-            
+
             result = connection.execute(
                 text(
                     "INSERT INTO bronze_telemetry_landing (device_mac, src_ingest_timestamp, data, api_endpoint, api_version) "

@@ -30,14 +30,19 @@ class TelemetryRouter:
             methods=["POST"],
             response_model=bool,
         )
-        
+
     def ingest(self, mac: DeviceMacAddress, data: Annotated[list[SensorValue], Body()]) -> bool:
         logger.debug("Ingesting telemetry data", mac=mac, data=data, src_ingest_timestamp=datetime.now())
         for sensor_value in data:
             self._db.queue_telemetry(mac, sensor_value.model_dump_json(), datetime.now(), api_endpoint="sensor", api_version="v1")
         return True
-    
+
     def health(self, mac: DeviceMacAddress, health: Annotated[DeviceHealth, Body()]) -> bool:
         logger.debug("Ingesting health info", mac=mac, health=health, src_ingest_timestamp=datetime.now())
         self._db.queue_telemetry(mac, health.model_dump_json(), datetime.now(), api_endpoint="health", api_version="v1")
+        return True
+
+    def is_alive(self, mac: DeviceMacAddress) -> bool:
+        logger.debug("Ingesting is_alive event", mac=mac, src_ingest_timestamp=datetime.now())
+        self._db.queue_telemetry(mac, {"is_alive": True} , datetime.now(), api_endpoint="health", api_version="v1")
         return True
