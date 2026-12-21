@@ -23,10 +23,16 @@ class TelemetryRouter:
             endpoint=self.ingest,
             methods=["POST"],
             response_model=bool,
-        ),
+        )
         self.router.add_api_route(
             path="/health",
             endpoint=self.health,
+            methods=["POST"],
+            response_model=bool,
+        )
+        self.router.add_api_route(
+            path="/is-alive",
+            endpoint=self.is_alive,
             methods=["POST"],
             response_model=bool,
         )
@@ -44,5 +50,5 @@ class TelemetryRouter:
 
     def is_alive(self, mac: DeviceMacAddress) -> bool:
         logger.debug("Ingesting is_alive event", mac=mac, src_ingest_timestamp=datetime.now())
-        self._db.queue_telemetry(mac, {"is_alive": True} , datetime.now(), api_endpoint="health", api_version="v1")
+        self._db.queue_telemetry(mac, {"is_alive": True} , datetime.now(), api_endpoint="is_alive", api_version="v1")
         return True

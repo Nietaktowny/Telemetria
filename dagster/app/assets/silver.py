@@ -100,6 +100,14 @@ def silver_telemetry_dim(mysql: MySQLResource):
             "units": None,
             "api_endpoint": "health",
         },
+        {
+            "canonical_name": "is_alive",
+            "display_name": "Is alive",
+            "description": "Heartbeat signal, 1 when the device reported it is alive",
+            "value_type": "numeric",
+            "units": None,
+            "api_endpoint": "is_alive",
+        },
     ]
 
     create_sql = """
@@ -304,9 +312,33 @@ def silver_telemetry_fact(context: dg.AssetExecutionContext, mysql: MySQLResourc
         inner join silver_devices_dim d
         on base.mac = d.mac;
     """
+    insert_is_alive = """
+        insert ignore into silver_telemetry_fact (
+            device_id,
+            metric_id,
+            src_timestamp,
+            value_num,
+            value_text
+        )
+        select
+            d.id as `device_id`,
+            m.id as `metric_id`,
+            btl.src_ingest_timestamp as `src_timestamp`,
+            IF(btl.`data`->>'$.is_alive' = 'true', 1, 0) as value_num,
+            btl.`data`->>'$.is_alive' as value_text
+        from bronze_telemetry_landing btl
+        inner join silver_telemetry_dim m
+        on m.canonical_name = 'is_alive'
+        and btl.api_endpoint = m.api_endpoint
+        inner join silver_devices_dim d
+        on UNHEX(REPLACE(btl.device_mac, ':', '')) = d.mac
+        where btl.api_endpoint = 'is_alive'
+        and btl.src_ingest_date = :partition_date;
+    """
+
     rowcount = 0
     with mysql.begin() as con:
-        for key, sql in {"health":insert_health, "sensors": insert_sensors_values}.items():
+        for key, sql in {"health": insert_health, "sensors": insert_sensors_values, "is_alive": insert_is_alive}.items():
             result = mysql.execute(con=con, sql=sql, params={"partition_date": context.partition_key})
             context.log.info(f"Updated {result.rowcount} rows for values of type '{key}'")
             rowcount += result.rowcount
