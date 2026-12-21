@@ -23,11 +23,12 @@ def silver_devices_dim(context: dg.AssetExecutionContext, mysql: MySQLResource) 
             btl.`data`->>'$.manufacturer' as manufacturer,
             btl.`data`->>'$.model' as model
         from bronze_telemetry_landing btl
-        where btl.api_endpoint = 'health';
+        where btl.api_endpoint = 'health'
+        and btl.src_ingest_date = :partition_date
     """
 
     with mysql.begin() as con:
-        result = mysql.execute(con=con, sql=sql)
+        result = mysql.execute(con=con, sql=sql, params={"partition_date": context.partition_key})
         context.log.info(f"Updated {result.rowcount} rows")
     return {"updated_rows": result.rowcount}
 
@@ -175,6 +176,7 @@ def silver_telemetry_fact(context: dg.AssetExecutionContext, mysql: MySQLResourc
                 btl.api_endpoint as `api_endpoint`
             from bronze_telemetry_landing btl
             where btl.api_endpoint = 'health'
+            and btl.src_ingest_date = :partition_date
         ),
         rssi as (
             select
@@ -185,6 +187,7 @@ def silver_telemetry_fact(context: dg.AssetExecutionContext, mysql: MySQLResourc
                 btl.api_endpoint as `api_endpoint`
             from bronze_telemetry_landing btl
             where btl.api_endpoint = 'health'
+            and btl.src_ingest_date = :partition_date
         ),
         ssid as (
             select
@@ -195,6 +198,7 @@ def silver_telemetry_fact(context: dg.AssetExecutionContext, mysql: MySQLResourc
                 btl.api_endpoint as `api_endpoint`
             from bronze_telemetry_landing btl
             where btl.api_endpoint = 'health'
+            and btl.src_ingest_date = :partition_date
         ),
         model as (
             select
@@ -205,6 +209,7 @@ def silver_telemetry_fact(context: dg.AssetExecutionContext, mysql: MySQLResourc
                 btl.api_endpoint as `api_endpoint`
             from bronze_telemetry_landing btl
             where btl.api_endpoint = 'health'
+            and btl.src_ingest_date = :partition_date
         ),
         manufacturer as (
             select
@@ -215,6 +220,7 @@ def silver_telemetry_fact(context: dg.AssetExecutionContext, mysql: MySQLResourc
                 btl.api_endpoint as `api_endpoint`
             from bronze_telemetry_landing btl
             where btl.api_endpoint = 'health'
+            and btl.src_ingest_date = :partition_date
         ),
         firmware_version as (
             select
@@ -225,6 +231,7 @@ def silver_telemetry_fact(context: dg.AssetExecutionContext, mysql: MySQLResourc
                 btl.api_endpoint as `api_endpoint`
             from bronze_telemetry_landing btl
             where btl.api_endpoint = 'health'
+            and btl.src_ingest_date = :partition_date
         ),
         last_restart_reason as (
             select
@@ -235,6 +242,7 @@ def silver_telemetry_fact(context: dg.AssetExecutionContext, mysql: MySQLResourc
                 btl.api_endpoint as `api_endpoint`
             from bronze_telemetry_landing btl
             where btl.api_endpoint = 'health'
+            and btl.src_ingest_date = :partition_date
         ),
         all_data as (
             select mac, `value`, value_type, src_ingest_timestamp, api_endpoint from ipv4
@@ -282,6 +290,7 @@ def silver_telemetry_fact(context: dg.AssetExecutionContext, mysql: MySQLResourc
                 btl.api_endpoint as `api_endpoint`
             from bronze_telemetry_landing btl
             where btl.api_endpoint = 'sensor'
+            and btl.src_ingest_date = :partition_date
         ) select
             d.id as `device_id`,
             m.id as `metric_id`,
@@ -298,7 +307,7 @@ def silver_telemetry_fact(context: dg.AssetExecutionContext, mysql: MySQLResourc
     rowcount = 0
     with mysql.begin() as con:
         for key, sql in {"health":insert_health, "sensors": insert_sensors_values}.items():
-            result = mysql.execute(con=con, sql=sql)
+            result = mysql.execute(con=con, sql=sql, params={"partition_date": context.partition_key})
             context.log.info(f"Updated {result.rowcount} rows for values of type '{key}'")
             rowcount += result.rowcount
-    return {f"updated_rows": rowcount}
+    return {"updated_rows": rowcount}
